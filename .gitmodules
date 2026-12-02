@@ -1,0 +1,8 @@
+[submodule "ros2_ws/src/dynamixel_hardware_interface"]
+	path = ros2_ws/src/dynamixel_hardware_interface
+	url = https://github.com/ROBOTIS-GIT/dynamixel_hardware_interface.git
+	branch = jazzy
+[submodule "ros2_ws/src/dynamixel_interfaces"]
+	path = ros2_ws/src/dynamixel_interfaces
+	url = https://github.com/ROBOTIS-GIT/dynamixel_interfaces.git
+	branch = jazzy

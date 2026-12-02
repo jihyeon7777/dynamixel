@@ -1,0 +1,20 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 50  # Hz
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    gripper_controller:
+      type: position_controllers/GripperActionController
+
+gripper_controller:
+  ros__parameters:
+    joint: gripper_joint
+    goal_tolerance: 0.02          # rad
+    # XC430 cannot limit force by current, so grasping = commanding "more closed" than the object
+    # and letting the finger stall against it (force capped by PWM Limit). Report that as success.
+    allow_stalling: true
+    stall_velocity_threshold: 0.05  # rad/s (Present Velocity resolution is ~0.024 rad/s)
+    stall_timeout: 0.5              # s
+    action_monitor_rate: 20.0       # Hz

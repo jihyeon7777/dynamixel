@@ -1,0 +1,37 @@
+diff --git a/src/dynamixel/dynamixel_info.cpp b/src/dynamixel/dynamixel_info.cpp
+index 63c3095..115d109 100644
+--- a/src/dynamixel/dynamixel_info.cpp
++++ b/src/dynamixel/dynamixel_info.cpp
+@@ -276,7 +276,10 @@ std::string DynamixelInfo::SelectModelFileByFirmwareVersion(
+   // fprintf(stderr, "[Firmware Version Selection] Found %zu firmware-specific files for %s\n",
+   //         available_firmware_versions.size(), base_model_name.c_str());
+ 
+-  // Find the highest firmware version file that is <= device firmware version
++  // A "_fwNN" file describes devices up to firmware NN (e.g. xc330_*_fw52.model holds the
++  // pre-V53 indirect layout), so find the lowest firmware version file that is >= device firmware
++  // version. The previous "<=" search only matched FW == NN and sent older devices to the base
++  // model, whose indirect addresses are wrong for them (reads come back 0, writes are lost).
+   std::string selected_file = base_model_name;  // Default to base model
+   int highest_fw_version = -1;
+   std::string highest_fw_file;
+@@ -287,8 +290,9 @@ std::string DynamixelInfo::SelectModelFileByFirmwareVersion(
+       highest_fw_version = fw_version;
+       highest_fw_file = fw_file;
+     }
+-    if (fw_version <= firmware_version &&
+-      fw_version > ExtractFirmwareVersionFromFilename(selected_file))
++    if (fw_version >= firmware_version &&
++      (selected_file == base_model_name ||
++      fw_version < ExtractFirmwareVersionFromFilename(selected_file)))
+     {
+       selected_file = fw_file;
+     }
+@@ -311,7 +315,7 @@ std::string DynamixelInfo::SelectModelFileByFirmwareVersion(
+     " and update your DYNAMIXEL firmware."
+     " See: https://emanual.robotis.com/docs/en/software/dynamixel/dynamixel_wizard2/\n");
+ 
+-  // Otherwise, use the highest firmware-specific file <= device FW
++  // Otherwise, use the lowest firmware-specific file >= device FW
+   fprintf(
+     stderr, "[Firmware Version Selection] Device FW: %d, Selected Model: %s (FW: %d)\n",
+     firmware_version, selected_file.c_str(),

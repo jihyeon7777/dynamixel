@@ -1,0 +1,85 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="dxl_gripper_motor" params="name id drive_mode homing_offset">
+    <gpio name="${name}">
+      <param name="type">dxl</param>
+      <param name="ID">${id}</param>
+      <command_interface name="Goal Position"/>
+      <state_interface name="Present Position"/>
+      <state_interface name="Present Velocity"/>
+      <xacro:if value="${series == 'xc430'}">
+        <!-- XC430: no current sensing. Effort = Present Load; force is capped only by PWM Limit.
+             Present Load is not in the XC430 unit table: raw is signed 0.1 % -> report it in % -->
+        <state_interface name="Present Load"/>
+        <param name="[unit info]">Present Load, 0.1, %, signed, 0.0</param>
+        <param name="Operating Mode">3</param>
+      </xacro:if>
+      <xacro:if value="${series == 'xc330'}">
+        <!-- XC330: current-based position control. Effort = Present Current [mA];
+             grip force is capped by Goal Current [mA] -->
+        <state_interface name="Present Current"/>
+        <param name="Operating Mode">5</param>
+        <param name="Goal Current">$(arg goal_current)</param>
+      </xacro:if>
+      <param name="Drive Mode">${drive_mode}</param>
+      <param name="Homing Offset">${homing_offset}</param>
+      <param name="Min Position Limit">$(arg min_position_limit)</param>
+      <param name="Max Position Limit">$(arg max_position_limit)</param>
+      <param name="PWM Limit">$(arg pwm_limit)</param>
+      <param name="Profile Velocity">$(arg profile_velocity)</param>
+      <param name="Profile Acceleration">$(arg profile_acceleration)</param>
+    </gpio>
+  </xacro:macro>
+
+  <xacro:property name="single_motor" value="$(arg single_motor)"/>
+  <xacro:property name="series" value="$(arg dxl_series)"/>
+  <xacro:if value="${series not in ['xc430', 'xc330']}">
+    ${xacro.fatal("dxl_series must be 'xc430' or 'xc330', got '" + series + "'")}
+  </xacro:if>
+
+  <ros2_control name="DxlGripper" type="system">
+    <hardware>
+      <xacro:if value="$(arg use_mock_hardware)">
+        <plugin>mock_components/GenericSystem</plugin>
+      </xacro:if>
+      <xacro:unless value="$(arg use_mock_hardware)">
+        <plugin>dynamixel_hardware_interface/DynamixelHardware</plugin>
+        <param name="port_name">$(arg port_name)</param>
+        <param name="baud_rate">$(arg baud_rate)</param>
+        <param name="dynamixel_model_folder">/param/dxl_model</param>
+        <param name="error_timeout_ms">500</param>
+        <param name="disable_torque_at_init">true</param>
+        <param name="number_of_joints">1</param>
+        <xacro:if value="${single_motor}">
+          <param name="number_of_transmissions">1</param>
+          <param name="transmission_to_joint_matrix">1</param>
+          <param name="joint_to_transmission_matrix">1</param>
+        </xacro:if>
+        <xacro:unless value="${single_motor}">
+          <!-- joint = average of both fingers; both fingers get the joint command -->
+          <param name="number_of_transmissions">2</param>
+          <param name="transmission_to_joint_matrix">0.5, 0.5</param>
+          <param name="joint_to_transmission_matrix">1, 1</param>
+        </xacro:unless>
+      </xacro:unless>
+    </hardware>
+
+    <joint name="gripper_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+
+    <xacro:unless value="$(arg use_mock_hardware)">
+      <xacro:dxl_gripper_motor name="dxl1" id="$(arg dxl1_id)"
+        drive_mode="$(arg dxl1_drive_mode)" homing_offset="$(arg dxl1_homing_offset)"/>
+      <xacro:unless value="${single_motor}">
+        <xacro:dxl_gripper_motor name="dxl2" id="$(arg dxl2_id)"
+          drive_mode="$(arg dxl2_drive_mode)" homing_offset="$(arg dxl2_homing_offset)"/>
+      </xacro:unless>
+    </xacro:unless>
+  </ros2_control>
+
+</robot>

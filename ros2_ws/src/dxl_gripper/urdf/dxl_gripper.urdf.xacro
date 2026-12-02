@@ -1,0 +1,87 @@
+<?xml version="1.0"?>
+<robot name="dxl_gripper" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Hardware / calibration arguments (see dxl_gripper.ros2_control.xacro) -->
+  <!-- by-id path of this U2D2: stays valid when other USB-serial devices shift the ttyUSB numbers -->
+  <xacro:arg name="port_name" default="/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FT7WB92T-if00-port0"/>
+  <xacro:arg name="baud_rate" default="57600"/>
+  <xacro:arg name="use_mock_hardware" default="false"/>
+  <xacro:arg name="single_motor" default="false"/>
+  <!-- Motor series: xc430 (XC430-T240BB-T, 12 V, position mode) | xc330 (XC330-M288-T, 5 V, current-based position mode) -->
+  <xacro:arg name="dxl_series" default="xc330"/>
+  <!-- xc330 only: Goal Current [mA] = grip force cap in current-based position mode (Current Limit default 2352).
+       400 held an 18.3 mm cylinder (deep, wrapped) without slipping; see gripper_setup.md 11. -->
+  <xacro:arg name="goal_current" default="400"/>
+
+  <xacro:arg name="dxl1_id" default="1"/>
+  <xacro:arg name="dxl2_id" default="2"/>
+  <!-- Drive Mode bit0: 0 = CCW positive, 1 = CW positive. Mirrored fingers -> one of them reversed,
+       so that a positive gripper_joint value opens both fingers. -->
+  <xacro:arg name="dxl1_drive_mode" default="1"/>
+  <xacro:arg name="dxl2_drive_mode" default="0"/>
+  <!-- Homing Offset [pulse]: makes "fingertips lightly touching" read as 2048 (= 0 rad) on each motor.
+       Calibrated 2026-12-01 on the assembled gripper (see gripper_setup.md 11).
+       XC330 in Drive Mode 1 reads 4096 - (encoder + offset), so ID1's offset sign is flipped.
+       Range is +/-1024 only in Position Control Mode (3); mode 5 accepts +/-1,044,479. -->
+  <xacro:arg name="dxl1_homing_offset" default="1158"/>
+  <xacro:arg name="dxl2_homing_offset" default="-1154"/>
+  <!-- Motor-side position limits [pulse, 0..4095], applied after Homing Offset.
+       Only used in Position Control Mode (3, xc430). Ignored in mode 5 (xc330):
+       there the URDF joint limits below are the only soft limits. -->
+  <xacro:arg name="min_position_limit" default="0"/>
+  <xacro:arg name="max_position_limit" default="4095"/>
+  <!-- PWM Limit [0..885]: caps motor output, i.e. the grip force (XC430 has no current sensing). -->
+  <xacro:arg name="pwm_limit" default="300"/>
+  <!-- Profile Velocity [0.229 rpm], Profile Acceleration [214.577 rev/min^2] -->
+  <xacro:arg name="profile_velocity" default="50"/>
+  <xacro:arg name="profile_acceleration" default="20"/>
+
+  <!-- Joint limits are enforced on commands by ros2_control (the only soft limits in mode 5).
+       Measured travel: 0 (fingertips lightly touching) .. 53.9 deg (mechanical open stop, 2026-12-01).
+       lower < 0 lets a close command keep squeezing; upper stays ~2 deg short of the stop. -->
+  <xacro:property name="finger_lower" value="-0.1"/>
+  <xacro:property name="finger_upper" value="0.90"/>
+
+  <!-- Placeholder geometry: replace with the real gripper meshes/dimensions. -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0.015"/>
+      <geometry><box size="0.09 0.045 0.03"/></geometry>
+    </visual>
+  </link>
+
+  <link name="left_finger">
+    <visual>
+      <origin xyz="0 0 0.03"/>
+      <geometry><box size="0.01 0.02 0.06"/></geometry>
+    </visual>
+  </link>
+
+  <link name="right_finger">
+    <visual>
+      <origin xyz="0 0 0.03"/>
+      <geometry><box size="0.01 0.02 0.06"/></geometry>
+    </visual>
+  </link>
+
+  <!-- gripper_joint: finger angle [rad], 0 = closed, positive = open. Both motors follow it. -->
+  <joint name="gripper_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="left_finger"/>
+    <origin xyz="0.025 0 0.03"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="${finger_lower}" upper="${finger_upper}" effort="100" velocity="3.0"/>
+  </joint>
+
+  <joint name="right_finger_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="right_finger"/>
+    <origin xyz="-0.025 0 0.03"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="${finger_lower}" upper="${finger_upper}" effort="100" velocity="3.0"/>
+    <mimic joint="gripper_joint" multiplier="1" offset="0"/>
+  </joint>
+
+  <xacro:include filename="$(find dxl_gripper)/urdf/dxl_gripper.ros2_control.xacro"/>
+
+</robot>
